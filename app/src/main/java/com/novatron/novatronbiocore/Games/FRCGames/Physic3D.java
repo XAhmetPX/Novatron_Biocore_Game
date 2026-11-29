@@ -1223,7 +1223,7 @@ public class Physic3D{
         public Robot(float startX, float startY, float startZ, float startHeading, float robotHeight, int intakeCapacity, boolean isBlueAlliance,
                      float shooterDelay, float shooterAngle){
             //kütle (50kg), sekme katsayısı (0.1 - neredeyse hiç sekmez, iter)
-            super(startX, startY, startZ, startHeading, 50.0f, 0.1f, robotHeight);
+            super(startX, startY, startZ, startHeading, 50.0f, 0.2f, robotHeight);
             if(intakeCapacity < 0)
                 throw new IllegalArgumentException("intakeCapacity negatif olamaz: " + intakeCapacity);
             if(shooterDelay < 0)

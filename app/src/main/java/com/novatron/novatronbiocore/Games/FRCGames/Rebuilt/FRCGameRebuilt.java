@@ -78,6 +78,16 @@ public class FRCGameRebuilt implements Game{
     private static final float OUTPOST_DROP_SPACING = FuelBall.RADIUS * 2f + 0.05f; //toplar arası dikey boşluk
     private static final float OUTPOST_DROP_JITTER  = 0.1f;                       //robot merkezinden ± yatay dağılım (m)
 
+    /** Tek tek her id için preload/remove yazmamak için kullanılan tüm resim ID'lerinin
+     * bulunduğu dizi. For döngüsü ile koyalca taranabilir.*/
+    private final int[] IDS = {
+            R.drawable.frc_game_counter, R.drawable.frc_game_counter_autonomous,
+            R.drawable.frc_rebuilt_field, R.drawable.frc_rebuilt_hub_active_arrow,
+            R.drawable.frc_rebuilt_trench_stick_blue, R.drawable.frc_rebuilt_trench_stick_red,
+            R.drawable.frc_rebuilt_tower_blue, R.drawable.frc_rebuilt_tower_red,
+            R.drawable.frc_rebuilt_net
+    };
+
     final GamePanel gp;
     private Joystick joystick;
     private DegreeStickN degreeStick;
@@ -340,8 +350,8 @@ public class FRCGameRebuilt implements Game{
         canvas.drawText(text, 20, gp.SCREEN_HEIGHT - 40, gp.ui.fontDebugText);
     }
     private void drawIndicator(Canvas canvas, float centerX, float centerY, float width, float height){
-        gp.imageStore.drawScaledPixelImageWithCenter(canvas,(inAutonomous)
-                ? R.drawable.frc_game_counter_autonomous : R.drawable.frc_game_counter, centerX, centerY, width, height);
+        gp.imageStore.drawScaledPixelImageWithAlphaAndCenter(canvas,(inAutonomous)
+                ? R.drawable.frc_game_counter_autonomous : R.drawable.frc_game_counter, centerX, centerY, width, height, 168);
         double px = width / 256.0;
         float textX;
         float textY;
@@ -517,10 +527,7 @@ public class FRCGameRebuilt implements Game{
         playerPointerTextX = gp.ui.fontScore.measureText(gp.getContext().getString(R.string.you));
 
 
-        gp.imageStore.preloadImage(R.drawable.frc_game_counter);
-        gp.imageStore.preloadImage(R.drawable.frc_game_counter_autonomous);
-        gp.imageStore.preloadImage(R.drawable.frc_rebuilt_field);
-        gp.imageStore.preloadImage(R.drawable.frc_rebuilt_hub_active_arrow);
+        for(int id : IDS) gp.imageStore.preloadImage(id);
 
         gp.audioSystem.loadSound(R.raw.frc_game_end);
         gp.audioSystem.loadSound(R.raw.frc_game_end_game);
@@ -627,23 +634,41 @@ public class FRCGameRebuilt implements Game{
             }
 
             @Override
+            public void draw(Canvas canvas, Paint drawPaint){}
+
+            @Override
             public void resetState(){
                 super.resetState();
                 scored.clear();
             }
         });
     }
-    private void addTrench(float startZ, boolean subtractFieldWidth){
+    private void addTrench(float startZ, boolean subtractWidth){
+        boolean isBlue = (startZ > FIELD_DEPTH_METERS/2f);
         //çubuk
-        float startX = (subtractFieldWidth) ? FIELD_WIDTH_METERS - TRENCH_STICK_W / 2f : TRENCH_STICK_W / 2f;
+        float startX = (subtractWidth) ? FIELD_WIDTH_METERS - TRENCH_STICK_W / 2f : (TRENCH_STICK_W / 2f);
         physic.addEntity(new Physic3D.Obstacle(
-                startX, TRENCH_STICK_H, startZ, 0,
-                TRENCH_STICK_W, TRENCH_STICK_D, TRENCH_STICK_D, viewport, gp.ui.fontDebug));
+                startX, TRENCH_STICK_H, ((isBlue) ? 0 : 0.02f) + startZ, 0,
+                TRENCH_STICK_W, TRENCH_STICK_D, TRENCH_STICK_D, viewport, gp.ui.fontDebug){
+
+            private final int id = (isBlue) ? R.drawable.frc_rebuilt_trench_stick_blue : R.drawable.frc_rebuilt_trench_stick_red;
+
+            @Override
+            public void draw(Canvas canvas, Paint drawPaint){
+                //noinspection SuspiciousNameCombination
+                gp.imageStore.drawScaledPixelImageWithCenter(canvas, id,
+                        viewport.toPixelX(startZ), viewport.toPixelY(startX),
+                        viewport.toPixelSize(TRENCH_STICK_D), viewport.toPixelSize(TRENCH_STICK_W));
+            }
+        });
         //gövde
-        startX = (subtractFieldWidth) ? FIELD_WIDTH_METERS - (TRENCH_STICK_W + TRENCH_BODY_W/2f) : TRENCH_STICK_W + TRENCH_BODY_W/2f;
+        startX = (subtractWidth) ? FIELD_WIDTH_METERS - (TRENCH_STICK_W + TRENCH_BODY_W/2f) : TRENCH_STICK_W + TRENCH_BODY_W/2f;
         physic.addEntity(new Physic3D.Obstacle(
                 startX, 0, startZ, 0,
-                TRENCH_BODY_W, TRENCH_BODY_H, TRENCH_BODY_D, viewport, gp.ui.fontDebug));
+                TRENCH_BODY_W, TRENCH_BODY_H, TRENCH_BODY_D, viewport, gp.ui.fontDebug){
+            @Override
+            public void draw(Canvas canvas, Paint drawPaint){}
+        });
     }
     private void addBump(float startZ, boolean subtractFieldWidth){
         float startX = (subtractFieldWidth) ? FIELD_WIDTH_METERS - (TRENCH_STICK_W + TRENCH_BODY_W + BUMP_W/2f)
@@ -688,6 +713,9 @@ public class FRCGameRebuilt implements Game{
                 return (onWidth / (2f * half)) * ((onHighZ - onLowZ) / (2f * half));
             }
 
+            @Override
+            public void draw(Canvas canvas, Paint drawPaint){}
+
             private float overlap(float aMin, float aMax, float bMin, float bMax){
                 return Math.max(0f, Math.min(aMax, bMax) - Math.max(aMin, bMin));
             }
@@ -699,15 +727,36 @@ public class FRCGameRebuilt implements Game{
         physic.addEntity(new Physic3D.Obstacle(
                 FIELD_WIDTH_METERS/2f, 0, startZ, 0,
                 TOWER_W, TOWER_H, TOWER_D, viewport, gp.ui.fontDebug
-        ));
+        ){
+            private final boolean isBlue = (startZ > FIELD_DEPTH_METERS/2f);
+
+            @Override
+            public void draw(Canvas canvas, Paint drawPaint){
+                gp.imageStore.drawScaledPixelImageWithCenter(canvas,
+                        (isBlue) ? R.drawable.frc_rebuilt_tower_blue : R.drawable.frc_rebuilt_tower_red,
+                        viewport.toPixelX(startZ + ((isBlue) ? 1f : -1f) * TOWER_Z_OFFSET/2f), viewport.toPixelY(startX + 0),
+                        viewport.toPixelSize(1.20f), viewport.toPixelSize(0.94f));
+            }
+        });
     }
     private void addNet(float startZ){
         physic.addEntity(new Physic3D.Obstacle(
                 FIELD_WIDTH_METERS/2f, HUB_H, startZ, 0,
                 1.4419f, 1.6299f, 0.05f, viewport, gp.ui.fontDebug){
+
+            private final boolean isBlue = (startZ > FIELD_DEPTH_METERS/2f);
+            private final float drawMX = this.startZ + ((isBlue) ? 1f : -1f) * 0.40f;
             {
                 //canlının yataydaki hızını sonlandır
                 entityIntersectListener = (other, impactSpeed) -> other.velocity.set(other.velocity.x*0.01f, other.velocity.y, 0);
+            }
+
+            @Override
+            public void draw(Canvas canvas, Paint drawPaint){
+                gp.imageStore.drawScaledPixelImageWithCenterAndRotate(canvas, R.drawable.frc_rebuilt_net,
+                        viewport.toPixelX(drawMX), viewport.toPixelY(startX - 0.015f),
+                        viewport.toPixelSize(0.84f), viewport.toPixelSize(1.48f),
+                        (isBlue) ? 0 : 180);
             }
         });
     }
@@ -859,10 +908,7 @@ public class FRCGameRebuilt implements Game{
         joystick = null;
         indicatorScorePaint = null;
         indicatorTimePaint = null;
-        gp.imageStore.removeImage(R.drawable.frc_game_counter);
-        gp.imageStore.removeImage(R.drawable.frc_game_counter_autonomous);
-        gp.imageStore.removeImage(R.drawable.frc_rebuilt_field);
-        gp.imageStore.removeImage(R.drawable.frc_rebuilt_hub_active_arrow);
+        for(int id : IDS) gp.imageStore.removeImage(id);
         gp.audioSystem.release();
         isPreloaded = false;
     }
@@ -983,8 +1029,6 @@ public class FRCGameRebuilt implements Game{
         private static final float SHOT_MAX_TIME  = 3.0f;
         private static final float SHOT_SCAN_STEP = 0.02f;
         private static final float SHOT_MAX_GAUSS = 2.5f;  //hata dağılımının kuyruğunu kes (sigma cinsinden)
-        private static final float SHOT_MAX_ANGLE_ERR = (float)(5 * Math.PI / 180f); //hedefe dönmek gerekiyorsa en fazla ~5 derece hata payı
-
 
         //--------------------------------------ALANLAR---------------------------------------
 
