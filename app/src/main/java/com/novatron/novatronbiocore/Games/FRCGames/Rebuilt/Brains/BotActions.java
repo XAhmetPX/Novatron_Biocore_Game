@@ -234,7 +234,8 @@ public final class BotActions{
                     && robot.game.getSecondsHubActiveRemaining(robot.isBlueAlliance) < FLIGHT_MARGIN)
                 return false;
 
-            if(robot.shoot()) shots++;
+            final int before = robot.getIntakeCount();
+            if(robot.shoot()) shots += before - robot.getIntakeCount(); //çoklu atışta salvodaki top sayısı
             return false;
         }
 
