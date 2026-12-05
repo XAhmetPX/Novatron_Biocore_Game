@@ -3,7 +3,7 @@ package com.novatron.novatronbiocore.Games.FRCGames;
 import android.graphics.Canvas;
 import android.graphics.Color;
 import android.graphics.Paint;
-import android.graphics.Path;
+import android.media.Image;
 
 import com.badlogic.gdx.math.Intersector;
 import com.badlogic.gdx.math.MathUtils;
@@ -15,6 +15,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 import com.novatron.novatronbiocore.GamePanel;
+import com.novatron.novatronbiocore.tools.ImageStore;
 import com.novatron.novatronbiocore.tools.Viewport;
 
 
@@ -165,6 +166,7 @@ public class Physic3D{
     //-------------------------------ALAN SORGULARI (ızgara tabanlı)-------------------------------
     /** findNearest / countNear için süzgeç: true dönen cisimler sorguya dahil olur. İçinde dünyayı değiştirme. */
     public interface EntityFilter{
+        @SuppressWarnings("BooleanMethodIsAlwaysInverted")
         boolean accept(PhysicsEntity e);
     }
 
@@ -289,35 +291,32 @@ public class Physic3D{
      * düşen top robotun altında kalmaz). İki geçişlidir: önce yerdeki (y ≈ 0) cisimler liste sırasıyla, sonra
      * havadaki/yüksekteki az sayıda cisim y'ye göre sıralanarak. Yüzlerce yerdeki top her karede sıralanmaz.
      */
-    public void drawEntities(Canvas canvas, Paint paint){
+    public void drawEntities(Canvas canvas, ImageStore imageStore){
         elevated.clear();
 
-        //1) havadaki cisimleri ayır ve gölgelerini en alta çiz (yerdeki cisimlerin de altında kalsın)
+        //1) havadaki cisimleri ayır
         for(int i = 0; i < entities.size(); i++){
             PhysicsEntity e = entities.get(i);
-            if(e.position.y > GROUND_EPSILON){
-                elevated.add(e);
-                e.drawShadow(canvas);
-            }
+            if(e.position.y > GROUND_EPSILON) elevated.add(e);
         }
 
         //2a) zemine gömülü cisimler (tabanı y < 0, örn. tümsek): en altta çizilir, listedeki sıraları fark etmez
         for(int i = 0; i < entities.size(); i++){
             PhysicsEntity e = entities.get(i);
-            if(e.position.y < -GROUND_EPSILON) e.draw(canvas, paint);
+            if(e.position.y < -GROUND_EPSILON) e.draw(canvas, imageStore);
         }
 
         //2b) yerdeki cisimler (liste sırasıyla)
         for(int i = 0; i < entities.size(); i++){
             PhysicsEntity e = entities.get(i);
-            if(e.position.y >= -GROUND_EPSILON && e.position.y <= GROUND_EPSILON) e.draw(canvas, paint);
+            if(e.position.y >= -GROUND_EPSILON && e.position.y <= GROUND_EPSILON) e.draw(canvas, imageStore);
         }
 
         //3) havadaki cisimler, tabanı yüksek olan sonra
         if(elevated.isEmpty()) return;
 
         elevated.sort(BY_BOTTOM_Y); //kararlı sıralama: aynı yükseklikte liste sırası korunur
-        for(int i = 0; i < elevated.size(); i++) elevated.get(i).draw(canvas, paint);
+        for(int i = 0; i < elevated.size(); i++) elevated.get(i).draw(canvas, imageStore);
         elevated.clear();
     }
 
@@ -481,10 +480,7 @@ public class Physic3D{
         }
 
         public abstract void update(float dt);
-        public abstract void draw(Canvas canvas, Paint paint);
-
-        /** Cisim havadayken, zeminde (x, z) konumuna çizilen gölge. Varsayılan: gölge yok. drawEntities çağırır. */
-        public void drawShadow(Canvas canvas){}
+        public abstract void draw(Canvas canvas, ImageStore imageStore);
 
         //-------------------------------YÜZEYLER-------------------------------
         /** Şu an bu cismin üstünde duran/basan yüzey (robot, engel). null = zemin ya da havada. updateVertical yönetir. */
@@ -1217,9 +1213,6 @@ public class Physic3D{
 
         public final boolean isBlueAlliance;
 
-        //TODO temps
-        private final Paint headingIndicator = new Paint();
-
         public Robot(float startX, float startY, float startZ, float startHeading, float robotHeight, int intakeCapacity, boolean isBlueAlliance,
                      float shooterDelay, float shooterAngle){
             //kütle (50kg), sekme katsayısı (0.1 - neredeyse hiç sekmez, iter)
@@ -1235,9 +1228,6 @@ public class Physic3D{
 
             this.isBlueAlliance = isBlueAlliance;
             this.stored = new PhysicsEntity[intakeCapacity];
-
-            headingIndicator.setColor(Color.WHITE);
-            headingIndicator.setStrokeWidth(8f);
 
             float half = ROBOT_SIZE / 2f;
             float[] vertices = new float[]{
@@ -1479,17 +1469,23 @@ public class Physic3D{
                     continue;
                 }
 
-                if(!intakeActive || intakeCount >= stored.length) continue; //kapalı ya da dolu: aday kalsın, sonra denenir
-                if(!isTouchingIntake(fuel)) continue;                        //henüz intake'e girmedi: aday kalsın
+                if(!intakeActive || isIntakeFull()) continue; //kapalı ya da dolu: aday kalsın, sonra denenir
+                if(!isTouchingIntake(fuel)) continue; //henüz intake'e girmedi: aday kalsın
 
                 removeCandidateAt(i);
-                if(world.removeEntity(fuel)){ //true = yakıt bizim (iki robot aynı yakıtı alamaz)
-                    fuel.velocity.setZero();
-                    stored[intakeCount++] = fuel;
-                }
+                if(world.removeEntity(fuel)) //true = yakıt bizim (iki robot aynı yakıtı alamaz)
+                    takeFuelToIntake(fuel);
             }
         }
 
+        /** Verilen yakıtı INTAKE'TE YER OLDUĞUNU VARSAYARAK intake'e alır*/
+        protected void takeFuelToIntake(PhysicsEntity fuel){
+            fuel.velocity.setZero();
+            stored[intakeCount++] = fuel;
+        }
+
+        /** Robotun intake'i tamamen dolu mu? */
+        public boolean isIntakeFull(){ return intakeCount >= stored.length; }
         /** Robotun taşıdığı yakıt sayısı */
         public int getIntakeCount(){ return intakeCount; }
 
@@ -1538,39 +1534,6 @@ public class Physic3D{
             return world != null && shooterDelayCounter <= 0f && intakeCount > 0;
         }
 
-        public void draw(Canvas canvas, Paint robotPaint){
-            //--------------------------------robot çizimi--------------------------------
-            //ekran yatayı = z, ekran dikeyi = x
-            float robotPxX = getViewport().toPixelX(position.z);
-            //noinspection SuspiciousNameCombination
-            float robotPxY = getViewport().toPixelY(position.x);
-            float robotPxSize = getViewport().toPixelSize(Robot.ROBOT_SIZE);
-
-            robotPaint.setColor((isBlueAlliance) ? Color.BLUE : Color.RED);
-
-            canvas.save();
-            //heading 0 = +x = ekranda yukarı ve +z'ye (sağa) doğru artar; robot gövdesi "sağa bakacak" çizildiği için
-            //ekran açısı = 90° - heading, canvas.rotate ise saat yönünde pozitif: dönüş = heading - 90°
-            canvas.rotate((float)Math.toDegrees(heading) - 90f, robotPxX, robotPxY);
-
-            //robot gövdesi
-            canvas.drawRect(
-                    robotPxX - robotPxSize / 2f, robotPxY - robotPxSize / 2f,
-                    robotPxX + robotPxSize / 2f, robotPxY + robotPxSize / 2f, robotPaint
-            );
-            //Ön Yönünü Gösteren Küçük Bir Çizgi/İşaret
-            canvas.drawLine(robotPxX, robotPxY, robotPxX + (robotPxSize / 2f), robotPxY, headingIndicator);
-
-            if(com.novatron.novatronbiocore.Configs.DEBUG){
-                float halfIntakeW = getViewport().toPixelSize(INTAKE_WIDTH/2f);
-                float intakeDepth = getViewport().toPixelSize(INTAKE_DEPTH);
-                canvas.drawRect(robotPxX + robotPxSize / 2f, robotPxY + halfIntakeW,
-                        robotPxX + robotPxSize / 2f + intakeDepth, robotPxY - halfIntakeW,
-                        getGamePanel().ui.fontDebug);
-            }
-            canvas.restore();
-        }
-
         /** Robotu başlangıç konumuna öteler, girdileri sıfırlar, aksiyon listesini temizler
          *  intake'teki yakıtları geri sahaya bırakır, intake'i kapatır ve ononom moduna alır. */
         @Override
@@ -1603,10 +1566,6 @@ public class Physic3D{
         protected abstract boolean launch(float dx, float dy, float dz, float fromX, float fromY, float fromZ);
 
         public abstract float getFuelHalfSize();
-
-        //TODO resim eklendiğinde silinecekler
-        protected abstract Viewport getViewport();
-        protected abstract GamePanel getGamePanel();
     }
 
     public static abstract class Ball extends PhysicsEntity{
@@ -1694,8 +1653,6 @@ public class Physic3D{
         public final float width, depth; //x ve z yönündeki ölçüler (m)
 
         protected final Viewport viewport;
-        protected final Paint paint;
-        private final Path path = new Path(); //çizim için tekrar kullanılan geçici çokgen (her karede yeni nesne yaratmaz)
 
         /**
          * @param startX engelin merkezinin x konumu (m)
@@ -1704,17 +1661,15 @@ public class Physic3D{
          * @param width x yönündeki ölçü (m, 0'dan büyük)
          * @param depth z yönündeki ölçü (m, 0'dan büyük)
          * @param height yükseklik (m, 0'dan büyük)
-         * @param temp   geçici çizim boyası (texture eklenince silinecek); null verilirse drawEntities'in verdiği boya kullanılır
          */
         public Obstacle(float startX, float startY, float startZ, float startHeading, float width, float height, float depth,
-                        Viewport viewport, Paint temp){
+                        Viewport viewport){
             super(startX, startY, startZ, startHeading, 0f, OBSTACLE_RESTITUTION, height);
             if(!(width > 0f) || !(depth > 0f)) //0, negatif ve NaN
                 throw new IllegalArgumentException("width ve depth 0'dan büyük olmalı: " + width + " x " + depth);
             this.width = width;
             this.depth = depth;
             this.viewport = viewport;
-            this.paint = temp; //TODO texture eklenince silinecekler
 
             //hitbox: merkezi (0, 0) olan dikdörtgen; (x, z) köşeleri. Robotla aynı mantık: dönüş merkezden olur.
             float halfW = width / 2f, halfD = depth / 2f;
@@ -1743,6 +1698,12 @@ public class Physic3D{
         public void update(float dt){} //sabit: hareket etmez, hitbox ve yayın alanı yapıcıda ve resetState'te kurulur
 
         @Override
+        public void draw(Canvas canvas, ImageStore imageStore){} //çizimi miras alan sınıf yapacak
+
+        /*
+        belki FRCGameBiocore'da kullanırım diye silmedim.
+        private final Path path = new Path(); //çizim için tekrar kullanılan geçici çokgen (her karede yeni nesne yaratmaz)
+        @Override
         public void draw(Canvas canvas, Paint drawPaint){
             if(hitbox == null) return;
 
@@ -1758,6 +1719,6 @@ public class Physic3D{
             path.close();
 
             canvas.drawPath(path, (paint != null) ? paint : drawPaint);
-        }
+        }*/
     }
 }

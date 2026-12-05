@@ -1,5 +1,7 @@
 package com.novatron.novatronbiocore;
 
+import java.util.Random;
+
 public final class Configs{
 
     public static final float UI_SCALE_SMALL   = 0.6f;
@@ -14,4 +16,12 @@ public final class Configs{
 
     public static boolean USE_SOUND_EFFECT = true;
     public static boolean USE_MUSIC = true;
+
+    public static float nextFloat(Random r, float bound){
+        return r.nextFloat() * bound;
+    }
+
+    public static float nextFloat(Random r, float min, float max){
+        return r.nextFloat() * (max - min) + min;
+    }
 }

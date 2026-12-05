@@ -16,6 +16,7 @@ import com.novatron.novatronbiocore.tools.CanvasButton;
 import com.novatron.novatronbiocore.tools.DegreeStickN;
 import com.novatron.novatronbiocore.tools.FloatingDegreeStickN;
 import com.novatron.novatronbiocore.tools.FloatingJoystick;
+import com.novatron.novatronbiocore.tools.ImageStore;
 import com.novatron.novatronbiocore.tools.Joystick;
 import com.novatron.novatronbiocore.tools.Viewport;
 import com.novatron.novatronbiocore.Games.FRCGames.Physic3D;
@@ -85,7 +86,14 @@ public class FRCGameRebuilt implements Game{
             R.drawable.frc_rebuilt_field, R.drawable.frc_rebuilt_hub_active_arrow,
             R.drawable.frc_rebuilt_trench_stick_blue, R.drawable.frc_rebuilt_trench_stick_red,
             R.drawable.frc_rebuilt_tower_blue, R.drawable.frc_rebuilt_tower_red,
-            R.drawable.frc_rebuilt_net
+            R.drawable.frc_rebuilt_net, R.drawable.frc_rebuilt_fuelball,
+
+            //ROBOTLAR
+            R.drawable.frc_rebuilt_robot_10202_bottom, R.drawable.frc_rebuilt_robot_10202_top,
+            R.drawable.frc_rebuilt_robot_10202_shooter,
+
+            //TODO temp
+            R.drawable.frc_rebuilt_robot_blue_temp, R.drawable.frc_rebuilt_robot_red_temp
     };
 
     final GamePanel gp;
@@ -110,9 +118,6 @@ public class FRCGameRebuilt implements Game{
 
     private int redOutpostCount, blueOutpostCount;
     private float redOutpostCounter, blueOutpostCounter;
-
-    //TODO temps
-    private final Paint robotPaint = new Paint();
 
     //buton (UI thread) yazar, oyun thread'i okur: volatile değerin görünürlüğünü garanti eder
     private volatile boolean intakeOn;
@@ -139,9 +144,6 @@ public class FRCGameRebuilt implements Game{
         this.gp = gp;
         //noinspection SuspiciousNameCombination
         this.viewport = new Viewport(FIELD_DEPTH_METERS, FIELD_WIDTH_METERS); //(ekran yatayı = z, ekran dikeyi = x)
-
-        robotPaint.setColor(Color.BLUE);
-        robotPaint.setStyle(Paint.Style.FILL);
 
         updateScreenSize();
     }
@@ -321,7 +323,7 @@ public class FRCGameRebuilt implements Game{
                 viewport.toPixelSize(FIELD_DEPTH_METERS), viewport.toPixelSize(FIELD_WIDTH_METERS));
 
         //----------------------------CANLİ ÇİZİMİ----------------------------
-        physic.drawEntities(canvas, robotPaint); //tabanı yüksek olan cisim üstte çizilir
+        physic.drawEntities(canvas, gp.imageStore); //tabanı yüksek olan cisim üstte çizilir
 
         //eğer sayaç sırasında isek hangi robotun oyuncu olduğunu göster
         if(gp.gameState == GamePanel.GameState.START_COUNTER && playerRobot != null){
@@ -339,8 +341,8 @@ public class FRCGameRebuilt implements Game{
             if(degreeStick != null) degreeStick.draw(canvas);
             if(joystick != null) joystick.draw(canvas);
             if(!Configs.IS_USE_FLOATING_VIEWS){
-                if (btnIntake != null) btnIntake.draw(canvas);
-                if (btnShot != null) btnShot.draw(canvas);
+                if(btnIntake != null) btnIntake.draw(canvas);
+                if(btnShot != null) btnShot.draw(canvas);
             }
         }
 
@@ -434,11 +436,32 @@ public class FRCGameRebuilt implements Game{
         addRobot(new RobotRebuilt(4.1f, 0f, RED_ALLIANCE_Z, (float) Math.toRadians(180), 0.64f, 35,  false,
                 0.2f, 60f, 0.69f).setAutoScript(AutoActionSetter::setRobot2Autonomous).setMaxShooterRotateAngle((float)Math.toRadians(5)));
         /* 10202'nin (bizim takımın) robotu */
-        this.playerRobot = addRobot(new RobotRebuilt(2.7f, 0f, RED_ALLIANCE_Z, (float) Math.toRadians(0), 0.62f, 45, false,
-                0.09f, 65f, 0.64f).setAutoScript(AutoActionSetter::setRobot3Autonomous)
-                .setShooterPositionFromCenter(0.3f, 0f)
+        this.playerRobot = addRobot(new RobotRebuilt(2.7f, 0f, RED_ALLIANCE_Z, (float) Math.toRadians(0), 0.62f, 10, false,
+                1.0f, 65f, 0.64f){
+            private float shooterAngle = heading;
+
+            @Override
+            public void draw(Canvas canvas, ImageStore imageStore){
+                super.draw(canvas, imageStore);
+
+                imageStore.drawScaledPixelImageWithCenterAndRotate(canvas, R.drawable.frc_rebuilt_robot_10202_shooter,
+                        viewport.toPixelX(getShooterWorldZ()), viewport.toPixelY(getShooterWorldX()),
+                        viewport.toPixelSize(0.24f), viewport.toPixelSize(0.24f), (float)Math.toDegrees(super.heading + shooterAngle));
+            }
+
+            @Override
+            public boolean shoot(){
+                boolean isSuccess = super.shoot();
+                if(isSuccess)
+                    shooterAngle = this.heading - getShotHeading();
+                return isSuccess;
+            }
+        }
+                .setAutoScript(AutoActionSetter::setRobot3Autonomous)
+                .setShooterPositionFromCenter(-0.2f, 0.2f)
                 .setCanThrowToAllianceArea(true)
-                .setMaxShooterRotateAngle((float)Math.toRadians(90)));
+                .setMaxShooterRotateAngle((float)Math.toRadians(90))
+                .setTextureIDs(R.drawable.frc_rebuilt_robot_10202_bottom, R.drawable.frc_rebuilt_robot_10202_top));
 
         //-------------------------------------MAVİ İTTİFAK-------------------------------------
         /**/
@@ -472,8 +495,8 @@ public class FRCGameRebuilt implements Game{
         allRedOutpost = new FuelBall[24];
         allBlueOutpost = new FuelBall[allRedOutpost.length];
         for(int i = 0; i < allRedOutpost.length; i++){
-            allRedOutpost[i] = new FuelBall(0, 0, 0, this);
-            allBlueOutpost[i] = new FuelBall(0, 0, 0, this);
+            allRedOutpost[i] = new FuelBall(0, 0, 0);
+            allBlueOutpost[i] = new FuelBall(0, 0, 0);
         }
 
         //---------------------------------------ENGELLER---------------------------------------
@@ -584,7 +607,7 @@ public class FRCGameRebuilt implements Game{
     private void addHub(float startZ, boolean isBlueHub){
         physic.addEntity(new Physic3D.Obstacle(
                 getHubCenterX(), 0, startZ, 0,
-                HUB_W, HUB_H, HUB_D, viewport, gp.ui.fontDebug){
+                HUB_W, HUB_H, HUB_D, viewport){
 
             private static final float HUB_EXIT_HEIGHT     = 0.35f; //çıkış yüksekliği (topun tabanı, m)
             private static final float HUB_EXIT_MIN_SPEED  = 1.0f;  //ortaya doğru çıkış hızı aralığı (m/s)
@@ -616,8 +639,8 @@ public class FRCGameRebuilt implements Game{
                     if(world == null || b.getWorld() != world) continue;
 
                     if(time > 59){ //süre bittmediyse
-                        if (isBlueHub && isBlueHubActive()) blueAllianceScore++;
-                        if (!isBlueHub && isRedHubActive()) redAllianceScore++;
+                        if(isBlueHub && isBlueHubActive()) blueAllianceScore++;
+                        if(!isBlueHub && isRedHubActive()) redAllianceScore++;
                     }
 
                     java.util.Random r = world.random;
@@ -634,9 +657,6 @@ public class FRCGameRebuilt implements Game{
             }
 
             @Override
-            public void draw(Canvas canvas, Paint drawPaint){}
-
-            @Override
             public void resetState(){
                 super.resetState();
                 scored.clear();
@@ -649,14 +669,14 @@ public class FRCGameRebuilt implements Game{
         float startX = (subtractWidth) ? FIELD_WIDTH_METERS - TRENCH_STICK_W / 2f : (TRENCH_STICK_W / 2f);
         physic.addEntity(new Physic3D.Obstacle(
                 startX, TRENCH_STICK_H, ((isBlue) ? 0 : 0.02f) + startZ, 0,
-                TRENCH_STICK_W, TRENCH_STICK_D, TRENCH_STICK_D, viewport, gp.ui.fontDebug){
+                TRENCH_STICK_W, TRENCH_STICK_D, TRENCH_STICK_D, viewport){
 
             private final int id = (isBlue) ? R.drawable.frc_rebuilt_trench_stick_blue : R.drawable.frc_rebuilt_trench_stick_red;
 
             @Override
-            public void draw(Canvas canvas, Paint drawPaint){
+            public void draw(Canvas canvas, ImageStore imageStore){
                 //noinspection SuspiciousNameCombination
-                gp.imageStore.drawScaledPixelImageWithCenter(canvas, id,
+                imageStore.drawScaledPixelImageWithCenter(canvas, id,
                         viewport.toPixelX(startZ), viewport.toPixelY(startX),
                         viewport.toPixelSize(TRENCH_STICK_D), viewport.toPixelSize(TRENCH_STICK_W));
             }
@@ -665,17 +685,14 @@ public class FRCGameRebuilt implements Game{
         startX = (subtractWidth) ? FIELD_WIDTH_METERS - (TRENCH_STICK_W + TRENCH_BODY_W/2f) : TRENCH_STICK_W + TRENCH_BODY_W/2f;
         physic.addEntity(new Physic3D.Obstacle(
                 startX, 0, startZ, 0,
-                TRENCH_BODY_W, TRENCH_BODY_H, TRENCH_BODY_D, viewport, gp.ui.fontDebug){
-            @Override
-            public void draw(Canvas canvas, Paint drawPaint){}
-        });
+                TRENCH_BODY_W, TRENCH_BODY_H, TRENCH_BODY_D, viewport));
     }
     private void addBump(float startZ, boolean subtractFieldWidth){
         float startX = (subtractFieldWidth) ? FIELD_WIDTH_METERS - (TRENCH_STICK_W + TRENCH_BODY_W + BUMP_W/2f)
                 : TRENCH_STICK_W + TRENCH_BODY_W + BUMP_W/2f;
 
         physic.addEntity(new Physic3D.Obstacle(startX, -BUMP_H/2f, startZ, 0,
-                BUMP_W, BUMP_H, BUMP_D, viewport, gp.ui.fontDebug){
+                BUMP_W, BUMP_H, BUMP_D, viewport){
 
             private static final float ANGLE_DEGREES = 20f;       //rampa eğimi
             private static final float BALL_ROLL_FACTOR = 5f / 7f; //yuvarlanan dolu küre
@@ -713,9 +730,6 @@ public class FRCGameRebuilt implements Game{
                 return (onWidth / (2f * half)) * ((onHighZ - onLowZ) / (2f * half));
             }
 
-            @Override
-            public void draw(Canvas canvas, Paint drawPaint){}
-
             private float overlap(float aMin, float aMax, float bMin, float bMax){
                 return Math.max(0f, Math.min(aMax, bMax) - Math.max(aMin, bMin));
             }
@@ -726,13 +740,13 @@ public class FRCGameRebuilt implements Game{
         float startZ = (isRedAlliance) ? TOWER_Z_OFFSET : FIELD_DEPTH_METERS - TOWER_Z_OFFSET;
         physic.addEntity(new Physic3D.Obstacle(
                 FIELD_WIDTH_METERS/2f, 0, startZ, 0,
-                TOWER_W, TOWER_H, TOWER_D, viewport, gp.ui.fontDebug
-        ){
+                TOWER_W, TOWER_H, TOWER_D, viewport){
+
             private final boolean isBlue = (startZ > FIELD_DEPTH_METERS/2f);
 
             @Override
-            public void draw(Canvas canvas, Paint drawPaint){
-                gp.imageStore.drawScaledPixelImageWithCenter(canvas,
+            public void draw(Canvas canvas, ImageStore imageStore){
+                imageStore.drawScaledPixelImageWithCenter(canvas,
                         (isBlue) ? R.drawable.frc_rebuilt_tower_blue : R.drawable.frc_rebuilt_tower_red,
                         viewport.toPixelX(startZ + ((isBlue) ? 1f : -1f) * TOWER_Z_OFFSET/2f), viewport.toPixelY(startX + 0),
                         viewport.toPixelSize(1.20f), viewport.toPixelSize(0.94f));
@@ -742,7 +756,7 @@ public class FRCGameRebuilt implements Game{
     private void addNet(float startZ){
         physic.addEntity(new Physic3D.Obstacle(
                 FIELD_WIDTH_METERS/2f, HUB_H, startZ, 0,
-                1.4419f, 1.6299f, 0.05f, viewport, gp.ui.fontDebug){
+                1.4419f, 1.6299f, 0.05f, viewport){
 
             private final boolean isBlue = (startZ > FIELD_DEPTH_METERS/2f);
             private final float drawMX = this.startZ + ((isBlue) ? 1f : -1f) * 0.40f;
@@ -752,8 +766,8 @@ public class FRCGameRebuilt implements Game{
             }
 
             @Override
-            public void draw(Canvas canvas, Paint drawPaint){
-                gp.imageStore.drawScaledPixelImageWithCenterAndRotate(canvas, R.drawable.frc_rebuilt_net,
+            public void draw(Canvas canvas, ImageStore imageStore){
+                imageStore.drawScaledPixelImageWithCenterAndRotate(canvas, R.drawable.frc_rebuilt_net,
                         viewport.toPixelX(drawMX), viewport.toPixelY(startX - 0.015f),
                         viewport.toPixelSize(0.84f), viewport.toPixelSize(1.48f),
                         (isBlue) ? 0 : 180);
@@ -777,7 +791,7 @@ public class FRCGameRebuilt implements Game{
             for(int r = 0; r < rows; r++){
                 float x = startX + (c * BALL_SPACING);
                 float z = startZ + (r * BALL_SPACING);
-                physic.addEntity(new FuelBall(x, 0f, z, this));
+                physic.addEntity(new FuelBall(x, 0f, z));
             }
         }
     }
@@ -949,44 +963,21 @@ public class FRCGameRebuilt implements Game{
     @Override
     public int getLogoTextureID(){ return -1; }
 
-    public static class FuelBall extends Physic3D.Ball{
+    public class FuelBall extends Physic3D.Ball{
 
         public static final float RADIUS = 0.07506f; //15 cm çap (0.075m yarıçap)
 
         //çizim: üstten görünüşte yükseklik, topun büyümesiyle ve zeminde bir gölgeyle gösterilir
         private static final float HEIGHT_DRAW_SCALE = 0.5f;  //her 1 m yükseklik için yarıçap +%50
-        private static final Paint SHADOW_PAINT = new Paint();
-        static{
-            SHADOW_PAINT.setColor(Color.BLACK);
-            SHADOW_PAINT.setStyle(Paint.Style.FILL);
-            SHADOW_PAINT.setAntiAlias(true);
-        }
 
-        private final FRCGameRebuilt game;
-        //TODO temp
-        private final Paint ballPaint = new Paint();
+        private final FRCGameRebuilt game = FRCGameRebuilt.this;
 
-        public FuelBall(float startX, float startY, float startZ, FRCGameRebuilt frcGameRebuilt){
+        public FuelBall(float startX, float startY, float startZ){
             super(startX, startY, startZ, 0f, 0.215f, 0.75f, RADIUS * 2f);
-            this.game = frcGameRebuilt;
-
-            ballPaint.setColor(Color.YELLOW);
-            ballPaint.setStyle(Paint.Style.FILL);
-            ballPaint.setAntiAlias(true);
         }
 
         @Override
-        public void drawShadow(Canvas canvas){
-            //gölge zeminde, topun gerçek (x, z) konumunda ve normal boyutta; yükseldikçe silikleşir
-            SHADOW_PAINT.setAlpha(Math.max(30, (int) (110f - 40f * position.y)));
-            //noinspection SuspiciousNameCombination
-            canvas.drawCircle(game.viewport.toPixelX(position.z),
-                    game.viewport.toPixelY(position.x),
-                    game.viewport.toPixelSize(RADIUS), SHADOW_PAINT);
-        }
-
-        @Override
-        public void draw(Canvas canvas, Paint paint){
+        public void draw(Canvas canvas, ImageStore imageStore){
             //ekran yatayı = z, ekran dikeyi = x
             float ballPxX = game.viewport.toPixelX(position.z);
             //noinspection SuspiciousNameCombination
@@ -995,7 +986,8 @@ public class FRCGameRebuilt implements Game{
             float ballPxRadius = game.viewport.toPixelSize(RADIUS * (1f + HEIGHT_DRAW_SCALE * position.y));
 
             //topu ekrana daire olarak çiz
-            canvas.drawCircle(ballPxX, ballPxY, ballPxRadius, ballPaint);
+            imageStore.drawScaledPixelImageWithCenter(canvas, R.drawable.frc_rebuilt_fuelball,
+                    ballPxX, ballPxY, ballPxRadius * 2, ballPxRadius * 2);
         }
 
         /** Topun yarı çapı */
@@ -1037,7 +1029,7 @@ public class FRCGameRebuilt implements Game{
 
         //----------------------------SHOOTER----------------------------
         /** Robot'un shooter'ı ne kadar dönebilir (radyan cinsinden)? Varsayılan 360 derece*/
-        private float shooterMaxTurn = (float)(360 * Math.PI / 180f);
+        protected float shooterMaxTurn = (float)(360 * Math.PI / 180f);
         /** Robotun shooter'ı robot'tun ne kadar üstünde? */
         public float shooterHeight;
         /** Robot merkezi orijin olacak şekilde robot shooter'ının konumu */
@@ -1061,10 +1053,16 @@ public class FRCGameRebuilt implements Game{
         public float shotClearance = 0.05f;
         /** true: nötr bölgedeyken (hub'ın önündeki bant hariç) topları kendi ittifak bölgesine fırlatabilir. */
         public boolean canThrowToAllianceArea = false;
-        /** ALLIANCE_THROW atışının hedef z'si (kendi ittifak bölgesinde). Varsayılan: ittifak bölgesinin tam ortası. */
+        /** ALLIANCE_THROW atışının hedef z'si (kendi ittifak bölgesinde). Varsayılan: ittifak bölgesinin nötr bölgeye doğru çeyreği. */
         public float throwTargetZ;
         /** solveShot'un sonucu topun dünya hızı */
         private final com.badlogic.gdx.math.Vector3 shotVelocity = new com.badlogic.gdx.math.Vector3();
+
+        //ÇİZİM
+        private int bottomID, topID = -1;
+        /** Çizim için içeri alınan topların robotun içine yerlerştirilirken ki sınırları (robotun ortası orijin olacak şekilde,
+         * yani min'ler genel olarak negatif olamalı). */
+        private float hopperMinX, hopperMinZ, hopperMaxX, hopperMaxZ;
 
         public final FRCGameRebuilt game = FRCGameRebuilt.this;
         public RobotBrain brain;
@@ -1075,7 +1073,12 @@ public class FRCGameRebuilt implements Game{
             if(shooterHeight + 0.02f < robotHeight)
                 throw new IllegalArgumentException("Shooter robotan yukarıda olmalı: "+shooterHeight);
             this.shooterHeight = shooterHeight;
-            this.throwTargetZ = (isBlueAlliance) ? FIELD_DEPTH_METERS - ALLIANCE_ZONE_DEPTH / 2f : ALLIANCE_ZONE_DEPTH / 2f;
+            this.throwTargetZ = (isBlueAlliance) ? FIELD_DEPTH_METERS - (ALLIANCE_ZONE_DEPTH * 0.9f) : (ALLIANCE_ZONE_DEPTH * 0.9f);
+
+            float f = ROBOT_SIZE/2f - FuelBall.RADIUS * 2;
+            setHopperCorners(-f, -f, f, f);
+
+            bottomID = (isBlueAlliance) ? R.drawable.frc_rebuilt_robot_blue_temp : R.drawable.frc_rebuilt_robot_red_temp;
         }
 
         @Override
@@ -1094,6 +1097,44 @@ public class FRCGameRebuilt implements Game{
         }
 
         @Override
+        public void draw(Canvas canvas, ImageStore imageStore){
+            //--------------------------------robot çizimi--------------------------------
+            float robotPxX = viewport.toPixelX(position.z);
+            float robotPxY = viewport.toPixelY(position.x + 0);
+            float robotPxSize = viewport.toPixelSize(ROBOT_SIZE);
+
+            canvas.save();
+            //heading 0 = +x = ekranda yukarı ve +z'ye (sağa) doğru artar; robot gövdesi "sağa bakacak" çizildiği için
+            //ekran açısı = 90° - heading, canvas.rotate ise saat yönünde pozitif: dönüş = heading - 90°
+            canvas.rotate((float)Math.toDegrees(heading) - 90f, robotPxX, robotPxY);
+
+            //robot'un en altı
+            if(bottomID != -1) imageStore.drawScaledPixelImageWithCenter(canvas, bottomID, robotPxX, robotPxY, robotPxSize, robotPxSize);
+
+            //intake
+            for(int i = 0; i < getIntakeCount(); i++){
+                float lx = stored[i].position.x, lz = stored[i].position.z;
+
+                imageStore.drawScaledPixelImageWithCenter(canvas, R.drawable.frc_rebuilt_fuelball,
+                        viewport.toPixelX(getShooterWorldZ(lx, lz)),
+                        viewport.toPixelY(getShooterWorldX(lx, lz)),
+                        viewport.toPixelSize(FuelBall.RADIUS * 2), viewport.toPixelSize(FuelBall.RADIUS * 2));
+            }
+
+            //intake'in üstündeki katman
+            if(topID != -1)    imageStore.drawScaledPixelImageWithCenter(canvas, topID, robotPxX, robotPxY, robotPxSize, robotPxSize);
+
+            if(com.novatron.novatronbiocore.Configs.DEBUG){
+                float halfIntakeW = viewport.toPixelSize(INTAKE_WIDTH/2f);
+                float intakeDepth = viewport.toPixelSize(INTAKE_DEPTH);
+                canvas.drawRect(robotPxX + robotPxSize / 2f, robotPxY + halfIntakeW,
+                        robotPxX + robotPxSize / 2f + intakeDepth, robotPxY - halfIntakeW,
+                        gp.ui.fontDebug);
+            }
+            canvas.restore();
+        }
+
+        @Override
         public void stopAutonomous(){
             super.stopAutonomous();
             if(brain != null) brain.reset(this);
@@ -1105,15 +1146,21 @@ public class FRCGameRebuilt implements Game{
 
             for(int i = 0; i < landedOnTop.size(); i++){
                 FuelBall fuel = landedOnTop.get(i);
-                if(fuel.getWorld() != world || intakeCount >= stored.length) continue;
-                if(world.removeEntity(fuel)){ //true = topu biz aldık(başkası almalış)
-                    fuel.velocity.setZero();
-                    stored[intakeCount++] = fuel;
-                }
+                if(fuel.getWorld() != world || isIntakeFull()) continue;
+
+                if(world.removeEntity(fuel)) //true = topu biz aldık(başkası almalış)
+                    takeFuelToIntake(fuel);
             }
             landedOnTop.clear();
 
             super.updateIntake();
+        }
+
+        @Override
+        protected void takeFuelToIntake(Physic3D.PhysicsEntity fuel){
+            super.takeFuelToIntake(fuel);
+            fuel.position.x = Configs.nextFloat(world.random, hopperMinX, hopperMaxX);
+            fuel.position.z = Configs.nextFloat(world.random, hopperMinZ, hopperMaxZ);
         }
 
         @Override
@@ -1131,10 +1178,6 @@ public class FRCGameRebuilt implements Game{
         public float getFuelHalfSize(){ return FuelBall.RADIUS; }
         @Override
         public boolean isPlayerRobot(){ return playerRobot == this; }
-        @Override
-        protected Viewport getViewport(){ return viewport; }
-        @Override
-        protected GamePanel getGamePanel(){ return gp; }
         @Override
         public RobotRebuilt setAutoScript(AutoActions.Script autoScript){
             super.setAutoScript(autoScript); return this;
@@ -1178,6 +1221,11 @@ public class FRCGameRebuilt implements Game{
         }
         /** Robot atış yapabilmek için hedefe ile mutlak değer olarak en fazla kaç derece açı fark yapabilir? */
         public RobotRebuilt setMaxShooterRotateAngle(float radian){ shooterMaxTurn = radian; return this; }
+        public RobotRebuilt setTextureIDs(int bottomID, int topID){ this.bottomID = bottomID; this.topID = topID; return this; }
+        public RobotRebuilt setHopperCorners(float minX, float minZ, float maxX, float maxZ){
+            this.hopperMinX = minX; this.hopperMinZ = minZ; this.hopperMaxX = maxX; this.hopperMaxZ = maxZ;
+            return this;
+        }
 
         //--------------------------------------SHOOTER--------------------------------------
 
@@ -1420,18 +1468,18 @@ public class FRCGameRebuilt implements Game{
 
                 if(vy < 0f && y <= targetY) return false; //hedef yüksekliğine ulaştı
 
-                for(int i = 0; i < solidObstacles.length; i++){
-                    final Physic3D.Obstacle o = solidObstacles[i];
-                    if(y >= o.position.y + o.height || y + ballHeight <= o.position.y) continue; //y aralıkları örtüşmüyor
+                for(final Physic3D.Obstacle o : solidObstacles){
+                    if(y >= o.position.y + o.height || y + ballHeight <= o.position.y)
+                        continue; //y aralıkları örtüşmüyor
 
                     float lx = x - o.position.x, lz = z - o.position.z;
                     if(o.startHeading != 0f){ //dönük engel: topu engelin eksenlerine çevir (heading değişmez, startHeading = heading)
-                        float c = (float)Math.cos(o.startHeading), sn = (float)Math.sin(o.startHeading);
-                        float rx = lx * c + lz * sn, rz = -lx * sn + lz * c;
-                        lx = rx;
-                        lz = rz;
+                        float c = (float) Math.cos(o.startHeading), sn = (float) Math.sin(o.startHeading);
+                        lx = lx * c + lz * sn;
+                        lz = -lx * sn + lz * c;
                     }
-                    if(Math.abs(lx) < o.width / 2f + reach && Math.abs(lz) < o.depth / 2f + reach) return true;
+                    if(Math.abs(lx) < o.width / 2f + reach && Math.abs(lz) < o.depth / 2f + reach)
+                        return true;
                 }
             }
             return false;
@@ -1467,7 +1515,7 @@ public class FRCGameRebuilt implements Game{
         private void shootMultiBall(float vx, float vy, float vz){
             final float fromY = getShooterWorldY();
             final float[] offsets = pickMultiBallOffsets();
-            for (float offset : offsets) {
+            for(float offset : offsets){
                 final float lx = shooterOffsetX;
                 if(!respawnBallInIntake(getShooterWorldX(lx, offset), fromY, getShooterWorldZ(lx, offset), vx, vy, vz))
                     break;
